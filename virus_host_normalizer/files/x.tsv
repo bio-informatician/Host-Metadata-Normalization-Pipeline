@@ -1,0 +1,10 @@
+virjendb_accession	tax_id_ncbi	species_ncbi	host_species	insdc_accession	host_common_name	organism_name	host_ncbi_tax_id	species_ictv	host_group_ictv	host_accession	collection_source_host_tissue	host_group_bvbrc	host_species_name_gtdb	host_lineage_names
+vj000006839604	1246						1639			AAXIJG010000006.1			Listeria monocytogenes	
+vj000006830197	1246						28901			AAGPPZ010000001.1			Salmonella enterica	
+vj000006847822	1246						28901			AAGORM010000009.1			Salmonella enterica	
+vj000006907065	1246						28901			AAEGEE010000020.1			Salmonella enterica	
+vj000007190168	1246						795645			BOOV01000052.1			Sphaerisporangium siamense	
+vj000006854433	1246						28901			AAGYFO010000033.1			Salmonella enterica	
+vj000007207964	1246						562			AATOQM010000043.1			Escherichia coli	
+vj000006968767	1246						562			JALEBK010000008.1			Escherichia coli	
+vj000006565178	1246						470			CP065432.1			Acinetobacter baumannii	
