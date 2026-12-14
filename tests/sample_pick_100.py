@@ -1,5 +1,6 @@
 import argparse
 import heapq
+import random
 import re
 from collections import Counter
 from pathlib import Path
@@ -42,6 +43,12 @@ def _features(fields, content_columns):
 
 
 def pick_diverse_rows(input_path: str, output_path: str, target: int = 100) -> None:
+    candidate_limit = max(target * 20, 1000)
+    candidate_heap = []
+    tie_breaker = random.Random(0)
+    frequencies = []
+    malformed_rows = 0
+
     with open(input_path, "r", encoding="utf-8", buffering=8 * 1024 * 1024) as fin:
         header = fin.readline()
         if not header:
@@ -55,30 +62,17 @@ def pick_diverse_rows(input_path: str, output_path: str, target: int = 100) -> N
             if not _column_is_identifier(name)
         ]
         frequencies = [Counter() for _ in headers]
-        malformed_rows = 0
-
-        for line in fin:
+        for row_number, line in enumerate(fin):
             fields = line.rstrip("\r\n").split("\t")
             if len(fields) != num_cols:
                 malformed_rows += 1
                 continue
-            for column, value in _features(fields, content_columns):
+
+            row_features = _features(fields, content_columns)
+            for column, value in row_features:
                 frequencies[column][value] += 1
 
-    candidate_limit = max(target * 20, 1000)
-    candidate_heap = []
-    with open(input_path, "r", encoding="utf-8", buffering=8 * 1024 * 1024) as fin:
-        fin.readline()
-        for row_number, line in enumerate(fin):
-            fields = line.rstrip("\r\n").split("\t")
-            if len(fields) != num_cols:
-                continue
-            row_features = _features(fields, content_columns)
-            rarity = sum(
-                1.0 / frequencies[column][value]
-                for column, value in row_features
-            )
-            rank = (len(row_features), rarity, -row_number)
+            rank = (len(row_features), tie_breaker.random(), -row_number)
             candidate = (*rank, row_number, line, row_features)
             if len(candidate_heap) < candidate_limit:
                 heapq.heappush(candidate_heap, candidate)
