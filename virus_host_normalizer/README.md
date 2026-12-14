@@ -73,6 +73,31 @@ to `virus_host_normalizer/output_normalized_hosts.tsv` by default, unless
 `VIRUS_HOST_NORMALIZER_OUTPUT` is set to another path. The original
 `record_id`, `virus_taxid`, and `raw_host` TSV format remains supported.
 
+## Select a diverse sample
+
+To select up to 100 rows that add variety to the sample:
+
+```bash
+python tests/sample_pick_100.py virus_host_normalizer/input.txt
+```
+
+By default, this writes `virus_host_normalizer/input_sample_100.txt`. You can
+provide an output path and a different target count:
+
+```bash
+python tests/sample_pick_100.py virus_host_normalizer/input.txt sample.txt 100
+```
+
+The sampler ignores identifier and accession columns, as well as blank values
+and common missing-value markers (`-`, `NA`, `N/A`, `NaN`, `none`, `null`, and
+`\N`). It greedily favors rows that add the most previously unseen values in
+the remaining columns, using rarer values to break ties. Selection stops when
+no remaining candidate adds new values or the target count is reached. To keep
+memory bounded, it builds a shortlist of up to 20 times the target (at least
+1,000) higher-information rows before selecting. The output retains the
+selected rows' original order. If all rows have identical informative values,
+the first row is still included.
+
 ## Run and review
 
 From the project directory, activate the environment and run the driver:
