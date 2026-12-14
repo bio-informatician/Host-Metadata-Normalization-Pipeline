@@ -1,3 +1,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+/virus_host_normalizer/cache/
+/virus_host_normalizer/db/
+/virus_host_normalizer/input_viruses.tsv
+/virus_host_normalizer/output_normalized_hosts.tsv

@@ -5,7 +5,6 @@ import pandas as pd
 import torch
 import faiss
 from tqdm import tqdm
-from transformers import AutoTokenizer, AutoModel
 
 if __package__:
     from .input_data import parse_taxid, read_input_rows, select_host_candidate
@@ -13,13 +12,23 @@ else:
     from input_data import parse_taxid, read_input_rows, select_host_candidate
 
 # ================= Configuration =================
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 BASE_DIR = os.path.expanduser(
-    os.getenv("VIRUS_HOST_NORMALIZER_DIR", "~/virus_host_normalizer")
+    os.getenv("VIRUS_HOST_NORMALIZER_DIR", SCRIPT_DIR)
 )
 NCBI_TAX_DIR = os.path.join(BASE_DIR, "db/ncbi_tax")
 VIRUSHOST_DB_PATH = os.path.join(BASE_DIR, "db/virushostdb/virushostdb.tsv")
 CACHE_DIR = os.path.join(BASE_DIR, "cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
+HF_CACHE_DIR = os.path.expanduser(
+    os.getenv(
+        "VIRUS_HOST_NORMALIZER_HF_HOME",
+        os.path.join(CACHE_DIR, "huggingface"),
+    )
+)
+os.environ["HF_HOME"] = HF_CACHE_DIR
+os.environ["HF_HUB_CACHE"] = os.path.join(HF_CACHE_DIR, "hub")
+os.environ.pop("TRANSFORMERS_CACHE", None)
 
 INPUT_FILE = os.path.expanduser(
     os.getenv(
@@ -90,6 +99,8 @@ def is_virus(tid, nodes):
 
 # ================= Step 2: Build or Load SapBERT + FAISS Index =================
 def build_or_load_sapbert_index(nodes, sci_names):
+    from transformers import AutoTokenizer, AutoModel
+
     index_path = os.path.join(CACHE_DIR, "ncbi_hosts.faiss")
     meta_path = os.path.join(CACHE_DIR, "ncbi_hosts_meta.tsv")
 

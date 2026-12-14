@@ -35,3 +35,4 @@ def pick_distinct_rows(input_path: str, output_path: str, target: int = 100) -> 
 
 if __name__ == "__main__":
     pick_distinct_rows(sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 100)
+    

@@ -1,17 +1,24 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 CONDA_ROOT="${CONDA_ROOT:-/data/fass5/me73peh_shahram/miniconda3}"
 ENV_NAME="virus_host_norm"
-WORK_DIR="$HOME/virus_host_normalizer"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+WORK_DIR="${VIRUS_HOST_NORMALIZER_DIR:-$SCRIPT_DIR}"
+export VIRUS_HOST_NORMALIZER_DIR="$WORK_DIR"
+export HF_HOME="${VIRUS_HOST_NORMALIZER_HF_HOME:-$WORK_DIR/cache/huggingface}"
+export HF_HUB_CACHE="$HF_HOME/hub"
+unset TRANSFORMERS_CACHE
 
-mkdir -p "$WORK_DIR/db/ncbi_tax" "$WORK_DIR/db/virushostdb"
+mkdir -p "$WORK_DIR/db/ncbi_tax" "$WORK_DIR/db/virushostdb" "$WORK_DIR/cache"
 cd "$WORK_DIR"
 
 echo "=== 1. Initializing Conda and creating environment ==="
 export PATH="$CONDA_ROOT/bin:$PATH"
 eval "$("$CONDA_ROOT/bin/python" -m conda shell.bash hook)"
-conda create -y -n "$ENV_NAME" python=3.10
+if ! conda run -n "$ENV_NAME" python --version >/dev/null 2>&1; then
+    conda create -y -n "$ENV_NAME" python=3.10
+fi
 conda activate "$ENV_NAME"
 
 echo "=== 2. Installing Python packages and TaxonKit ==="

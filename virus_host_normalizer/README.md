@@ -6,7 +6,16 @@ The pipeline exports current VirJenDB virus records from Elasticsearch, normaliz
 
 Run `bash virus_host_normalizer/setup_pipeline.sh` from the repository root to create the `virus_host_norm` Conda environment, install the normalizer and Elasticsearch client dependencies, and download NCBI Taxonomy, Virus-Host DB, and SapBERT files.
 
-The script uses `CONDA_ROOT` when set; otherwise it expects the Conda installation at `/data/fass5/me73peh_shahram/miniconda3`.
+By default, taxonomy data, input/output TSVs, and caches are stored alongside
+the scripts in `virus_host_normalizer/` (`db/`, `cache/`, and the TSV files).
+Set `VIRUS_HOST_NORMALIZER_DIR` to use another data directory. SapBERT files
+are cached in `cache/huggingface/` by default; set
+`VIRUS_HOST_NORMALIZER_HF_HOME` to override that location. The FAISS index is
+in `cache/` and can require about 9 GB, so ensure the selected directory has
+enough quota.
+
+The script uses `CONDA_ROOT` when set; otherwise it expects the Conda
+installation at `/data/fass5/me73peh_shahram/miniconda3`.
 
 ## Configure Elasticsearch
 
@@ -59,8 +68,8 @@ export VIRUS_HOST_NORMALIZER_INPUT="$PWD/virus_host_normalizer/files/x.tsv"
 bash virus_host_normalizer/before_normalize_hosts.py
 ```
 
-Setting this variable skips the Elasticsearch export. The result is still
-written to `~/virus_host_normalizer/output_normalized_hosts.tsv`, unless
+Setting this variable skips the Elasticsearch export. The result is written
+to `virus_host_normalizer/output_normalized_hosts.tsv` by default, unless
 `VIRUS_HOST_NORMALIZER_OUTPUT` is set to another path. The original
 `record_id`, `virus_taxid`, and `raw_host` TSV format remains supported.
 
@@ -82,4 +91,8 @@ instead. It then runs the three normalization stages:
 2. SapBERT semantic matching for unresolved names, subject to the configured confidence threshold.
 3. Virus-Host DB refinement of broad taxonomic matches when there is one species-level candidate.
 
-The output is `~/virus_host_normalizer/output_normalized_hosts.tsv`. Review `confidence`, `method`, and `status_note` before using any proposed correction. Original host fields, selected source field, and Elasticsearch record ID are included for traceability. No record is written back automatically.
+The output is `virus_host_normalizer/output_normalized_hosts.tsv` by default.
+Review `confidence`, `method`, and `status_note` before using any proposed
+correction. Original host fields, selected source field, and Elasticsearch
+record ID are included for traceability. No record is written back
+automatically.

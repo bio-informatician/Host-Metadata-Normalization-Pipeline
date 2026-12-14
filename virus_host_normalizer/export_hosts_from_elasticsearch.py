@@ -6,9 +6,10 @@ from pathlib import Path
 from typing import Any, Iterator
 
 
+SCRIPT_DIR = Path(__file__).resolve().parent
 BASE_DIR = Path(
     os.path.expanduser(
-        os.getenv("VIRUS_HOST_NORMALIZER_DIR", "~/virus_host_normalizer")
+        os.getenv("VIRUS_HOST_NORMALIZER_DIR", str(SCRIPT_DIR))
     )
 )
 INPUT_FILE = BASE_DIR / "input_viruses.tsv"
