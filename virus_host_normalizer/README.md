@@ -64,9 +64,13 @@ automatically.
 For example, from the repository root:
 
 ```bash
-export VIRUS_HOST_NORMALIZER_INPUT="$PWD/virus_host_normalizer/files/x.tsv"
+export VIRUS_HOST_NORMALIZER_INPUT="virus_host_normalizer/files/x.tsv"
 bash virus_host_normalizer/before_normalize_hosts.py
 ```
+
+Relative input paths are resolved from the repository root. Absolute paths are
+used as provided; the driver checks that the file exists before loading the
+normalization model.
 
 Setting this variable skips the Elasticsearch export. The result is written
 to `virus_host_normalizer/output_normalized_hosts.tsv` by default, unless
