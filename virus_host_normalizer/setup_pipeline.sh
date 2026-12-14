@@ -1,26 +1,23 @@
 #!/bin/bash
 set -e
 
-CONDA_ROOT="/data/fass5/me73peh_shahram/miniconda3"
+CONDA_ROOT="${CONDA_ROOT:-/data/fass5/me73peh_shahram/miniconda3}"
 ENV_NAME="virus_host_norm"
 WORK_DIR="$HOME/virus_host_normalizer"
 
 mkdir -p "$WORK_DIR/db/ncbi_tax" "$WORK_DIR/db/virushostdb"
 cd "$WORK_DIR"
 
-echo "=== 1. Fixing moved Miniconda path and creating environment ==="
-# Fix the hardcoded shebang inside bin/conda if it still points to the old folder
-sed -i "1s|^#!.*|#!$CONDA_ROOT/bin/python|" "$CONDA_ROOT/bin/conda"
-
+echo "=== 1. Initializing Conda and creating environment ==="
 export PATH="$CONDA_ROOT/bin:$PATH"
 eval "$("$CONDA_ROOT/bin/python" -m conda shell.bash hook)"
 conda create -y -n "$ENV_NAME" python=3.10
 conda activate "$ENV_NAME"
 
 echo "=== 2. Installing Python packages and TaxonKit ==="
-conda install -y -c bioconda -c conda-forge taxonkit pandas numpy tqdm faiss-cpu
+conda install -y -c bioconda -c conda-forge pip taxonkit pandas numpy tqdm faiss-cpu
 pip install --upgrade pip
-pip install torch transformers
+pip install elasticsearch==8.19.3 torch transformers
 
 echo "=== 3. Downloading NCBI Taxonomy database ==="
 cd "$WORK_DIR/db/ncbi_tax"

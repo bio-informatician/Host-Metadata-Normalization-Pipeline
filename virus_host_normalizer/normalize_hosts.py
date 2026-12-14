@@ -7,15 +7,32 @@ import faiss
 from tqdm import tqdm
 from transformers import AutoTokenizer, AutoModel
 
+if __package__:
+    from .input_data import parse_taxid, read_input_rows, select_host_candidate
+else:
+    from input_data import parse_taxid, read_input_rows, select_host_candidate
+
 # ================= Configuration =================
-BASE_DIR = os.path.expanduser("~/virus_host_normalizer")
+BASE_DIR = os.path.expanduser(
+    os.getenv("VIRUS_HOST_NORMALIZER_DIR", "~/virus_host_normalizer")
+)
 NCBI_TAX_DIR = os.path.join(BASE_DIR, "db/ncbi_tax")
 VIRUSHOST_DB_PATH = os.path.join(BASE_DIR, "db/virushostdb/virushostdb.tsv")
 CACHE_DIR = os.path.join(BASE_DIR, "cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
 
-INPUT_FILE = os.path.join(BASE_DIR, "input_viruses.tsv")
-OUTPUT_FILE = os.path.join(BASE_DIR, "output_normalized_hosts.tsv")
+INPUT_FILE = os.path.expanduser(
+    os.getenv(
+        "VIRUS_HOST_NORMALIZER_INPUT",
+        os.path.join(BASE_DIR, "input_viruses.tsv"),
+    )
+)
+OUTPUT_FILE = os.path.expanduser(
+    os.getenv(
+        "VIRUS_HOST_NORMALIZER_OUTPUT",
+        os.path.join(BASE_DIR, "output_normalized_hosts.tsv"),
+    )
+)
 
 MODEL_NAME = "cambridgeltl/SapBERT-from-PubMedBERT-fulltext"
 SAPBERT_THRESHOLD = 0.78  # Cosine similarity threshold (0.0 to 1.0)
@@ -167,6 +184,8 @@ def clean_host_string(raw):
     if pd.isna(raw):
         return ""
     text = str(raw).strip()
+    if text.casefold() in {"", "-", "na", "n/a", "nan", "none", "null"}:
+        return ""
     noise_patterns = [
         r"\bisolated from\b",
         r"\bswab\b",
@@ -191,22 +210,37 @@ def main():
     virus_to_hosts = load_virushost_db()
 
     print(f"[4/4] Processing input file: {INPUT_FILE}")
-    df = pd.read_csv(INPUT_FILE, sep="\t")
-    df["cleaned_host"] = df["raw_host"].apply(clean_host_string)
+    input_rows = read_input_rows(INPUT_FILE)
+    for row in input_rows:
+        row["cleaned_candidates"] = [
+            {
+                **candidate,
+                "cleaned_value": clean_host_string(candidate["value"]),
+            }
+            for candidate in row["host_candidates"]
+        ]
 
     # Pass A: Exact and synonym dictionary lookup against NCBI Taxonomy
     unmatched_queries = set()
     initial_matches = {}
 
-    for h in df["cleaned_host"].unique():
-        if not h:
-            continue
-        if h.lower() in name_to_id:
-            tid = name_to_id[h.lower()]
-            rank = nodes.get(tid, (None, "unknown"))[1]
-            initial_matches[h] = (tid, sci_names.get(tid, h), rank, 1.0, "NCBI_Exact_or_Synonym")
-        else:
-            unmatched_queries.add(h)
+    for row in input_rows:
+        for candidate in row["cleaned_candidates"]:
+            host = candidate["cleaned_value"]
+            if not host or host in initial_matches or host in unmatched_queries:
+                continue
+            if host.lower() in name_to_id:
+                tid = name_to_id[host.lower()]
+                rank = nodes.get(tid, (None, "unknown"))[1]
+                initial_matches[host] = (
+                    tid,
+                    sci_names.get(tid, host),
+                    rank,
+                    1.0,
+                    "NCBI_Exact_or_Synonym",
+                )
+            else:
+                unmatched_queries.add(host)
 
     # Pass B: Semantic matching with SapBERT for unresolved names/typos
     sapbert_preds = query_sapbert(list(unmatched_queries), tokenizer, model, device, index, meta_df)
@@ -218,15 +252,23 @@ def main():
 
     # Pass C: Refine overly broad taxonomic ranks using Virus-Host DB
     final_rows = []
-    for _, row in df.iterrows():
-        c_host = row["cleaned_host"]
-        v_tid = int(row["virus_taxid"]) if pd.notna(row.get("virus_taxid")) else None
+    for row in input_rows:
+        selected_candidate, match = select_host_candidate(
+            row["cleaned_candidates"],
+            row["host_taxid"],
+            initial_matches,
+            nodes,
+            sci_names,
+            is_virus,
+        )
+        tid, sname, rank, conf, method = match
+        v_tid = parse_taxid(row["virus_taxid"])
+        provided_host_taxid = parse_taxid(row["host_taxid"])
 
-        tid, sname, rank, conf, method = initial_matches.get(c_host, (None, None, None, 0.0, "Empty"))
         refined_tid = tid
         refined_name = sname
         refined_rank = rank
-        status_note = "OK"
+        status_note = "OK" if tid is not None else "Unmatched"
 
         # Check if matched host rank is broader than species (e.g., genus, family, order)
         if tid and rank not in {"species", "subspecies"}:
@@ -250,19 +292,72 @@ def main():
                     cand_names = [f"{sci_names.get(c)} ({c})" for c in candidates[:5]]
                     status_note = "Multiple_Species_Candidates: " + "; ".join(cand_names)
 
-        final_rows.append(
-            {
-                "record_id": row["record_id"],
-                "virus_taxid": v_tid,
-                "raw_host": row["raw_host"],
-                "matched_taxid": refined_tid,
-                "standardized_host": refined_name,
-                "taxonomic_rank": refined_rank,
-                "confidence": conf,
-                "method": method,
-                "status_note": status_note,
-            }
-        )
+        if (
+            tid is not None
+            and provided_host_taxid is not None
+            and provided_host_taxid in nodes
+            and provided_host_taxid in sci_names
+            and not is_virus(provided_host_taxid, nodes)
+            and provided_host_taxid != tid
+            and provided_host_taxid not in get_lineage_set(tid, nodes)
+            and tid not in get_lineage_set(provided_host_taxid, nodes)
+        ):
+            status_note += (
+                f"; Host_TaxID_Conflict (input {provided_host_taxid}, "
+                f"name matched {tid})"
+            )
+
+        output_row = {
+            "record_id": row["record_id"],
+            "virus_taxid": v_tid,
+            "raw_host": row["raw_host"],
+            "source_host_field": (
+                selected_candidate["field"]
+                if selected_candidate
+                else row["source_host_field"]
+            ),
+            "raw_host_scientific_name": row["source_metadata"].get(
+                "raw_host_scientific_name",
+                row["source_metadata"].get("host_species_name_gtdb", ""),
+            ),
+            "raw_host_common_name": row["source_metadata"].get(
+                "raw_host_common_name",
+                row["source_metadata"].get("host_common_name", ""),
+            ),
+            "normalization_input_host": (
+                selected_candidate["value"] if selected_candidate else ""
+            ),
+            "matched_taxid": refined_tid,
+            "standardized_host": refined_name,
+            "taxonomic_rank": refined_rank,
+            "confidence": conf,
+            "method": method,
+            "status_note": status_note,
+        }
+        if row["input_format"] == "custom":
+            output_row.update(row["source_metadata"])
+            output_row.update(
+                {
+                    "record_id": row["record_id"],
+                    "virus_taxid": v_tid,
+                    "raw_host": row["raw_host"],
+                    "source_host_field": (
+                        selected_candidate["field"]
+                        if selected_candidate
+                        else ""
+                    ),
+                    "normalization_input_host": (
+                        selected_candidate["value"] if selected_candidate else ""
+                    ),
+                    "matched_taxid": refined_tid,
+                    "standardized_host": refined_name,
+                    "taxonomic_rank": refined_rank,
+                    "confidence": conf,
+                    "method": method,
+                    "status_note": status_note,
+                }
+            )
+        final_rows.append(output_row)
 
     out_df = pd.DataFrame(final_rows)
     out_df.to_csv(OUTPUT_FILE, sep="\t", index=False)
